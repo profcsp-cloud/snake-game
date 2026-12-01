@@ -1,0 +1,9 @@
+{
+  "name": "neon-coil",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Neon Coil: a touch-friendly neon Snake game, packaged as an installable PWA.",
+  "scripts": {
+    "dev": "npx --yes serve . -l 3000"
+  }
+}

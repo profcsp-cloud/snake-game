@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07040f">
+<meta name="description" content="A neon Snake game with swipe controls, wraparound edges and a slow-mo power-up. Installable and playable offline.">
+<title>Neon Coil</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Neon Coil">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arcade cabinet at midnight, punchy, playful, tactile.
+   IDEA: a glowing tube of light coiling inside a dark CRT bezel.
+   PICTURE: the board itself, edge to edge, the snake as a glowing tube.
+   COLOUR and TYPE: violet-black ground, mint snake, hot-pink energy, ice-blue slow-mo; Orbitron + Rajdhani.
+   LAYOUT: slim HUD on top, board fills the rest, overlays sit on the board. */
+:root{color-scheme:dark;--bg:#07040f;--panel:#130b26;--line:#2b1f4d;--ink:#f1ecff;--dim:#a397c9;--snake:#39ffb0;--food:#ff3d9a;--slow:#47c8ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;overscroll-behavior:none}
+body{font:17px/1.4 Rajdhani,system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  user-select:none;-webkit-user-select:none;touch-action:none;
+  background:radial-gradient(120% 70% at 50% 0%,#1a0d35 0%,var(--bg) 60%)}
+header{display:flex;align-items:center;gap:18px;padding:10px 14px 8px;max-width:1100px;width:100%;margin:0 auto}
+.stat{display:flex;flex-direction:column;line-height:1;gap:4px}
+.stat b{font:800 26px/1 Orbitron,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.stat span{font-size:13px;font-weight:600;color:var(--dim)}
+#score{color:#fff;text-shadow:0 0 12px rgba(57,255,176,.7)}
+.spacer{flex:1}
+button{font:inherit;color:inherit;cursor:pointer}
+.icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;padding:0}
+.icon:active{transform:scale(.94)}
+.icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button:focus-visible{outline:2px solid var(--slow);outline-offset:2px}
+#slowwrap{height:4px;margin:0 14px 8px;border-radius:4px;background:transparent;overflow:hidden;max-width:1072px;width:calc(100% - 28px);align-self:center}
+#slowbar{height:100%;width:0;background:var(--slow);box-shadow:0 0 10px var(--slow);border-radius:4px}
+#stage{flex:1;position:relative;margin:0 10px 10px;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.overlay{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;padding:24px;
+  background:radial-gradient(circle at 50% 40%,rgba(19,11,38,.78),rgba(7,4,15,.93));border-radius:16px;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.overlay[hidden]{display:none}
+.overlay section{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:340px}
+.overlay section[hidden]{display:none}
+h1,h2{font-family:Orbitron,sans-serif;margin:0;line-height:1.05;text-wrap:balance}
+h1{font-weight:800;font-size:clamp(38px,11vw,56px);color:#fff;text-shadow:0 0 16px var(--snake),0 0 40px rgba(57,255,176,.55)}
+h2{font-weight:800;font-size:32px;color:#fff}
+#over h2{text-shadow:0 0 14px var(--food)}
+#pause h2{text-shadow:0 0 14px var(--slow)}
+p{margin:0;color:var(--dim)}
+.legend{display:grid;gap:10px;text-align:left;width:100%;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(19,11,38,.6)}
+.legend div{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:center;color:var(--ink)}
+.legend small{display:block;color:var(--dim);font-size:15px}
+.legend svg{width:28px;height:28px}
+.cta{min-width:200px;min-height:56px;padding:0 28px;border:0;border-radius:16px;font:800 20px Orbitron,sans-serif;letter-spacing:.04em;color:#07040f;
+  background:var(--snake);box-shadow:0 0 0 1px rgba(255,255,255,.3) inset,0 0 26px rgba(57,255,176,.55)}
+.cta:active{transform:translateY(1px) scale(.98)}
+.big{font:800 64px/1 Orbitron,sans-serif;color:#fff;font-variant-numeric:tabular-nums}
+.newbest{color:var(--snake);font-weight:700;font-size:19px}
+.hint{font-size:14px}
+.ghost{min-height:44px;padding:0 20px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:700;font-size:16px}
+[hidden]{display:none!important}
+@media (hover:none){.kbd{display:none}}
+@media (prefers-reduced-motion:reduce){.cta,.icon{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="stat"><b id="score">0</b><span>Score</span></div>
+  <div class="stat"><b id="best">0</b><span>Best</span></div>
+  <div class="spacer"></div>
+  <button class="icon" id="muteBtn" aria-label="Mute sound and vibration">
+    <svg id="icoSound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+    <svg id="icoMute" viewBox="0 0 24 24" hidden><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+  </button>
+  <button class="icon" id="pauseBtn" aria-label="Pause">
+    <svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>
+  </button>
+</header>
+<div id="slowwrap"><div id="slowbar"></div></div>
+<main id="stage">
+  <canvas id="cv"></canvas>
+  <div class="overlay" id="overlay">
+    <section id="menu">
+      <h1>NEON COIL</h1>
+      <p>Swipe anywhere to steer. The edges wrap around, so only your own tail can stop you.</p>
+      <div class="legend">
+        <div><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="8" fill="#ff3d9a"/><circle cx="11" cy="11" r="2.5" fill="#fff" opacity=".6"/></svg>
+          <span>Energy orb<small>+10 points. You grow and speed up.</small></span></div>
+        <div><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="10" fill="none" stroke="#47c8ff" stroke-width="2.5"/><path d="M14 8v6l4 3" stroke="#47c8ff" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>
+          <span>Slow-mo<small>+5 points. Time drags for 5 seconds. Grab it before it fades.</small></span></div>
+      </div>
+      <button class="cta" id="playBtn">PLAY</button>
+      <button class="ghost" id="installBtn" hidden>Install app</button>
+      <p class="hint" id="iosHint" hidden>To install: tap Share, then Add to Home Screen.</p>
+      <p class="hint kbd">Keyboard: arrow keys or WASD · Space to pause</p>
+    </section>
+    <section id="over" hidden>
+      <h2>Game over</h2>
+      <div class="big" id="finalScore">0</div>
+      <div class="newbest" id="newBest" hidden>New personal best!</div>
+      <p id="overBest"></p>
+      <button class="cta" id="againBtn">PLAY AGAIN</button>
+    </section>
+    <section id="pause" hidden>
+      <h2>Paused</h2>
+      <p>Take a breath. Your coil will wait.</p>
+      <button class="cta" id="resumeBtn">RESUME</button>
+    </section>
+  </div>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage'), overlay = $('overlay');
+const bg = document.createElement('canvas'), bctx = bg.getContext('2d');
+const DIRS = {up:[0,-1], down:[0,1], left:[-1,0], right:[1,0]};
+const OPP = {up:'down', down:'up', left:'right', right:'left'};
+const BASE = 150, MIN = 62, SLOW_MS = 5000, SLOW_FACTOR = 1.9, POWER_LIFE = 7000;
+const C = {snake:'#39ffb0', food:'#ff3d9a', slow:'#47c8ff', dead:'#ff4d6d'};
+
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : v; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+};
+
+let W = 0, H = 0, dpr = 1, cols = 0, rows = 0, cell = 20, ox = 0, oy = 0;
+let snake = [], from = [], dir = 'right', queue = [], food = null, power = null;
+let score = 0, eaten = 0, tick = BASE, acc = 0, last = 0, state = 'menu';
+let slowUntil = 0, slowActive = false, pausedAt = 0, shake = 0, deadAt = 0, foodAt = 0;
+let particles = [];
+let best = parseInt(store.get('neoncoil-best', '0'), 10) || 0;
+let muted = store.get('neoncoil-muted', '0') === '1';
+
+/* ---------- audio + haptics ---------- */
+let ac = null;
+function audio(){
+  if (!ac){ try{ ac = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ ac = null; } }
+  if (ac && ac.state === 'suspended'){ ac.resume().catch(()=>{}); }
+  return ac;
+}
+function tone(f1, f2, dur, type, vol, delay){
+  if (muted || !ac) return;
+  try{
+    const t = ac.currentTime + (delay || 0);
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || 'square';
+    o.frequency.setValueAtTime(f1, t);
+    o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(vol || .05, t);
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t); o.stop(t + dur + .03);
+  }catch(e){}
+}
+function vib(p){ if (muted) return; try{ if (navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+const sfx = {
+  start(){ tone(392, 523, .08, 'square', .05); tone(523, 784, .1, 'square', .05, .09); },
+  eat(){ const f = 480 + Math.min(eaten, 40) * 12; tone(f, f * 1.6, .09, 'square', .045); },
+  power(){ tone(1200, 260, .55, 'sine', .09); tone(600, 130, .55, 'triangle', .05, .04); },
+  slowEnd(){ tone(260, 900, .28, 'sine', .07); },
+  die(){ tone(320, 50, .6, 'sawtooth', .07); tone(160, 40, .7, 'square', .04, .05); }
+};
+
+/* ---------- layout ---------- */
+function layout(newGrid){
+  const r = stage.getBoundingClientRect();
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (newGrid || !cols){
+    const target = W < 600 ? 16 : 22;
+    const c = Math.min(W, H) / target;
+    cols = Math.min(40, Math.max(12, Math.floor(W / c)));
+    rows = Math.min(40, Math.max(12, Math.floor(H / c)));
+  }
+  cell = Math.max(6, Math.floor(Math.min(W / cols, H / rows)));
+  ox = Math.round((W - cell * cols) / 2); oy = Math.round((H - cell * rows) / 2);
+  overlay.style.left = ox + 'px'; overlay.style.top = oy + 'px';
+  overlay.style.width = cell * cols + 'px'; overlay.style.height = cell * rows + 'px';
+  drawBg();
+}
+function roundRect(c, x, y, w, h, r){
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+function drawBg(){
+  bg.width = cv.width; bg.height = cv.height;
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const bw = cell * cols, bh = cell * rows, rad = Math.min(16, cell * .7);
+  const g = bctx.createRadialGradient(ox + bw / 2, oy + bh * .4, 10, ox + bw / 2, oy + bh / 2, Math.max(bw, bh) * .75);
+  g.addColorStop(0, '#140b2a'); g.addColorStop(1, '#0a0616');
+  roundRect(bctx, ox, oy, bw, bh, rad); bctx.fillStyle = g; bctx.fill();
+  bctx.save(); roundRect(bctx, ox, oy, bw, bh, rad); bctx.clip();
+  bctx.fillStyle = 'rgba(160,140,255,.13)';
+  for (let x = 1; x < cols; x++) for (let y = 1; y < rows; y++){
+    bctx.beginPath(); bctx.arc(ox + x * cell, oy + y * cell, Math.max(.8, cell * .05), 0, 6.283); bctx.fill();
+  }
+  bctx.restore();
+}
+
+/* ---------- game logic ---------- */
+function reset(){
+  layout(true);
+  const cx = Math.floor(cols / 2) - 2, cy = Math.floor(rows / 2);
+  snake = [[cx + 1, cy], [cx, cy], [cx - 1, cy], [cx - 2, cy]];
+  from = snake.map(p => p.slice());
+  dir = 'right'; queue = []; score = 0; eaten = 0; tick = BASE; acc = 0;
+  slowUntil = 0; slowActive = false; power = null; particles = []; shake = 0;
+  food = freeCell(); foodAt = performance.now();
+  updateHud();
+}
+const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+function freeCell(){
+  const taken = new Set(snake.map(p => p[0] + ',' + p[1]));
+  if (food) taken.add(food[0] + ',' + food[1]);
+  if (power) taken.add(power.x + ',' + power.y);
+  const free = [];
+  for (let x = 0; x < cols; x++) for (let y = 0; y < rows; y++) if (!taken.has(x + ',' + y)) free.push([x, y]);
+  return free.length ? free[Math.floor(Math.random() * free.length)] : null;
+}
+function burst(x, y, color, n, speed){
+  for (let i = 0; i < n; i++){
+    const a = Math.random() * 6.283, s = (.3 + Math.random()) * speed;
+    particles.push({x: x + .5, y: y + .5, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, decay: .018 + Math.random() * .02, color});
+  }
+}
+function step(now){
+  if (queue.length) dir = queue.shift();
+  const [dx, dy] = DIRS[dir];
+  const head = [(snake[0][0] + dx + cols) % cols, (snake[0][1] + dy + rows) % rows];
+  const grow = same(head, food);
+  const body = grow ? snake : snake.slice(0, -1);
+  if (body.some(p => same(p, head))){ die(now); return; }
+  from = snake.map(p => p.slice());
+  snake = [head, ...body];
+  if (grow){
+    eaten++; score += 10;
+    tick = Math.max(MIN, BASE - eaten * 3.2);
+    burst(head[0], head[1], C.food, 16, .09);
+    sfx.eat(); vib(12);
+    food = freeCell(); foodAt = now;
+    if (!power && eaten >= 3 && Math.random() < .24){
+      const p = freeCell();
+      if (p) power = {x: p[0], y: p[1], born: now, until: now + POWER_LIFE};
+    }
+    if (!food){ die(now); return; }
+  }
+  if (power && head[0] === power.x && head[1] === power.y){
+    score += 5; slowUntil = now + SLOW_MS; slowActive = true;
+    burst(head[0], head[1], C.slow, 26, .13);
+    sfx.power(); vib([18, 40, 18]);
+    power = null;
+  }
+  updateHud();
+}
+function die(now){
+  state = 'over'; deadAt = now; shake = 14;
+  burst(snake[0][0], snake[0][1], C.dead, 34, .16);
+  sfx.die(); vib([60, 50, 120]);
+  const isBest = score > best && score > 0;
+  if (isBest){ best = score; store.set('neoncoil-best', String(best)); }
+  $('finalScore').textContent = score;
+  $('newBest').hidden = !isBest;
+  $('overBest').textContent = isBest ? '' : 'Best: ' + best;
+  updateHud();
+  setTimeout(() => { if (state === 'over') show('over'); }, 700);
+}
+function turn(d){
+  if (state !== 'play') return;
+  const lastDir = queue.length ? queue[queue.length - 1] : dir;
+  if (d === lastDir || d === OPP[lastDir]) return;
+  if (queue.length < 3) queue.push(d);
+}
+
+/* ---------- state + UI ---------- */
+function show(which){
+  overlay.hidden = !which;
+  for (const id of ['menu', 'over', 'pause']) $(id).hidden = id !== which;
+  const btn = which === 'menu' ? $('playBtn') : which === 'over' ? $('againBtn') : which === 'pause' ? $('resumeBtn') : null;
+  if (btn) setTimeout(() => { try{ btn.focus({preventScroll: true}); }catch(e){} }, 50);
+}
+function start(){
+  audio(); reset(); state = 'play'; last = performance.now(); show(null); sfx.start(); vib(10);
+}
+function pause(){
+  if (state !== 'play') return;
+  state = 'paused'; pausedAt = performance.now(); show('pause');
+}
+function resume(){
+  if (state !== 'paused') return;
+  audio();
+  const gap = performance.now() - pausedAt;
+  if (slowActive) slowUntil += gap;
+  if (power){ power.until += gap; power.born += gap; }
+  foodAt += gap;
+  state = 'play'; last = performance.now(); show(null);
+}
+function updateHud(){
+  $('score').textContent = score;
+  $('best').textContent = Math.max(best, score);
+}
+function setMuted(m){
+  muted = m; store.set('neoncoil-muted', m ? '1' : '0');
+  $('icoSound').toggleAttribute('hidden', m); $('icoMute').toggleAttribute('hidden', !m);
+  $('muteBtn').setAttribute('aria-label', m ? 'Unmute sound and vibration' : 'Mute sound and vibration');
+}
+
+/* ---------- drawing ---------- */
+const px = x => ox + (x + .5) * cell, py = y => oy + (y + .5) * cell;
+function lerpPos(i, a){
+  const b = snake[i], f = from[i] || b;
+  if (Math.abs(b[0] - f[0]) > 1 || Math.abs(b[1] - f[1]) > 1) return [b[0], b[1]];
+  return [f[0] + (b[0] - f[0]) * a, f[1] + (b[1] - f[1]) * a];
+}
+function draw(now, a){
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  if (shake > .3){ ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= .88; }
+  ctx.drawImage(bg, 0, 0, W, H);
+
+  const bw = cell * cols, bh = cell * rows, rad = Math.min(16, cell * .7);
+  const slowLeft = slowActive ? Math.max(0, slowUntil - now) : 0;
+  roundRect(ctx, ox, oy, bw, bh, rad);
+  if (slowLeft > 0){ ctx.fillStyle = 'rgba(71,200,255,.07)'; ctx.fill(); }
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = slowLeft > 0 ? 'rgba(71,200,255,.75)' : 'rgba(57,255,176,.28)';
+  ctx.shadowColor = slowLeft > 0 ? C.slow : C.snake; ctx.shadowBlur = 14;
+  ctx.stroke(); ctx.shadowBlur = 0;
+
+  // food
+  if (food){
+    const pulse = 1 + Math.sin(now / 180) * .08;
+    const pop = Math.min(1, (now - foodAt) / 180);
+    const r = cell * .32 * pulse * pop;
+    ctx.fillStyle = C.food; ctx.shadowColor = C.food; ctx.shadowBlur = cell * .8;
+    ctx.beginPath(); ctx.arc(px(food[0]), py(food[1]), r, 0, 6.283); ctx.fill();
+    ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(255,255,255,.6)';
+    ctx.beginPath(); ctx.arc(px(food[0]) - r * .35, py(food[1]) - r * .35, r * .3, 0, 6.283); ctx.fill();
+  }
+
+  // slow-mo power-up
+  if (power){
+    const left = power.until - now;
+    if (left <= 0 && state === 'play') power = null;
+    else if (!(left < 2000 && Math.floor(now / 120) % 2)){
+      const x = px(power.x), y = py(power.y), r = cell * .38 * Math.min(1, (now - power.born) / 220);
+      ctx.strokeStyle = C.slow; ctx.lineWidth = Math.max(2, cell * .1); ctx.lineCap = 'round';
+      ctx.shadowColor = C.slow; ctx.shadowBlur = cell * .7;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.stroke();
+      const t = now / 400;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(t) * r * .6, y + Math.sin(t) * r * .6);
+      ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(t / 12) * r * .4, y + Math.sin(t / 12) * r * .4); ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  // snake
+  const dead = state === 'over';
+  const col = dead ? C.dead : slowLeft > 0 ? '#5fffd0' : C.snake;
+  const pts = snake.map((_, i) => lerpPos(i, a));
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const tube = () => {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++){
+      const p = pts[i], q = pts[i - 1];
+      if (!i || Math.abs(p[0] - q[0]) > 1.5 || Math.abs(p[1] - q[1]) > 1.5) ctx.moveTo(px(p[0]), py(p[1]));
+      ctx.lineTo(px(p[0]) + .01, py(p[1]));
+    }
+  };
+  tube(); ctx.strokeStyle = col; ctx.lineWidth = cell * .68; ctx.shadowColor = col; ctx.shadowBlur = cell * .6;
+  if (dead && Math.floor((now - deadAt) / 110) % 2) ctx.globalAlpha = .45;
+  ctx.stroke(); ctx.shadowBlur = 0;
+  tube(); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = cell * .16; ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // head + eyes
+  const h = pts[0], hx = px(h[0]), hy = py(h[1]), [dx, dy] = DIRS[dir];
+  ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = cell * .8;
+  ctx.beginPath(); ctx.arc(hx, hy, cell * .42, 0, 6.283); ctx.fill(); ctx.shadowBlur = 0;
+  const ex = -dy, ey = dx;
+  for (const s of [-1, 1]){
+    const x = hx + dx * cell * .14 + ex * s * cell * .17, y = hy + dy * cell * .14 + ey * s * cell * .17;
+    ctx.fillStyle = '#07040f'; ctx.beginPath(); ctx.arc(x, y, cell * .1, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + dx * cell * .03, y + dy * cell * .03, cell * .04, 0, 6.283); ctx.fill();
+  }
+
+  // particles
+  for (const p of particles){
+    ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(ox + p.x * cell, oy + p.y * cell, Math.max(1.2, cell * .09 * p.life), 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  $('slowbar').style.width = (slowLeft / SLOW_MS * 100) + '%';
+}
+
+/* ---------- loop ---------- */
+function loop(t){
+  const now = performance.now();
+  let dt = now - last; last = now;
+  if (dt > 100) dt = 100;
+  let alpha = 1;
+  if (state === 'play'){
+    if (slowActive && now >= slowUntil){ slowActive = false; sfx.slowEnd(); vib(10); }
+    const interval = tick * (slowActive ? SLOW_FACTOR : 1);
+    acc += dt;
+    while (acc >= interval && state === 'play'){ acc -= interval; step(now); }
+    alpha = state === 'play' ? Math.min(1, acc / interval) : 1;
+  }
+  const k = dt / 16.7;
+  for (const p of particles){ p.x += p.vx * k; p.y += p.vy * k; p.vx *= .96; p.vy *= .96; p.life -= p.decay * k; }
+  particles = particles.filter(p => p.life > 0);
+  draw(now, alpha);
+  requestAnimationFrame(loop);
+}
+
+/* ---------- input ---------- */
+const KEYS = {ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right', w:'up', s:'down', a:'left', d:'right', W:'up', S:'down', A:'left', D:'right'};
+document.addEventListener('keydown', e => {
+  if (KEYS[e.key]){ e.preventDefault(); turn(KEYS[e.key]); return; }
+  if (e.key === ' ' || e.key === 'p' || e.key === 'P' || e.key === 'Escape'){
+    if (e.key === ' ' && document.activeElement && document.activeElement.tagName === 'BUTTON' && state !== 'play') return;
+    e.preventDefault();
+    if (state === 'play') pause(); else if (state === 'paused') resume(); else if (e.key === ' ') start();
+  }
+});
+let sw = null;
+stage.addEventListener('pointerdown', e => {
+  if (state !== 'play') return;
+  sw = {x: e.clientX, y: e.clientY, id: e.pointerId};
+  try{ stage.setPointerCapture(e.pointerId); }catch(err){}
+});
+stage.addEventListener('pointermove', e => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  const th = Math.max(18, Math.min(30, cell * .9));
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < th) return;
+  turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  sw.x = e.clientX; sw.y = e.clientY;
+});
+const endSwipe = () => { sw = null; };
+stage.addEventListener('pointerup', endSwipe);
+stage.addEventListener('pointercancel', endSwipe);
+document.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, {passive: false});
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+$('playBtn').addEventListener('click', start);
+$('againBtn').addEventListener('click', start);
+$('resumeBtn').addEventListener('click', resume);
+$('pauseBtn').addEventListener('click', () => { if (state === 'play') pause(); else if (state === 'paused') resume(); });
+$('muteBtn').addEventListener('click', () => { setMuted(!muted); if (!muted){ audio(); tone(660, 880, .08, 'square', .04); vib(10); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+window.addEventListener('blur', pause);
+
+const ro = new ResizeObserver(() => {
+  if (state === 'menu') reset(); else layout(false);
+});
+ro.observe(stage);
+
+/* ---------- PWA: install prompt + service worker ---------- */
+const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); installEvt = e; $('installBtn').hidden = false;
+});
+$('installBtn').addEventListener('click', async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  try{ await installEvt.userChoice; }catch(err){}
+  installEvt = null; $('installBtn').hidden = true;
+});
+window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; });
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (isIOS && !standalone) $('iosHint').hidden = false;
+if ('serviceWorker' in navigator && location.protocol !== 'file:'){
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}
+
+setMuted(muted);
+reset();
+show('menu');
+last = performance.now();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
